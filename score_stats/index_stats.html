@@ -30,6 +30,9 @@ body{font-family:-apple-system,"Segoe UI",sans-serif;background:#f0f0f0;margin:0
 .p.srv{border-color:#ffeb3b}
 .p.sel{transform:scale(1.15);box-shadow:0 0 0 3px #fff,0 0 0 6px #263238}
 .nm{margin-top:3px;font-size:var(--nm);line-height:1.15;font-weight:700;color:#1c1c1c;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pw .nm{display:flex;justify-content:center;min-width:0}
+.pw .nm .sn{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pw .nm .rl{flex:none;white-space:nowrap}   /* Rolle nie abschneiden, lieber den Nachnamen kürzen */
 .bench{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:7px;min-height:36px}
 .bench .p{width:var(--b);height:var(--b);font-size:calc(var(--b)*.47);margin:0;opacity:.9}
 .bench .nm{margin:0}
@@ -54,6 +57,7 @@ body{font-family:-apple-system,"Segoe UI",sans-serif;background:#f0f0f0;margin:0
 const VS="https://volley-stats-14e43-default-rtdb.firebaseio.com";
 const COL={1:"#1976d2",2:"#c62828"},TXT={1:"#0d47a1",2:"#b71c1c"};
 let L={lineup:{},bench:{},libero:{},serving:null,names:{},uuid:null};
+const LIB_AUTO=true,BACK=[0,4,5],LB={1:{},2:{}};   // LIB_AUTO=false -> Aufstellung exakt wie DVV; BACK = Indizes der hinteren Reihe
 let flash=null,ft=null;let events=[],sel={1:{},2:{}},topTeam=1;
 const SK={atk:"Angriff",blk:"Block",ace:"Ass",err:"Fehler",rec:"Annahme"},ERR={serve:"Aufschl.",atk:"Angriff",other:"Sonst."};
 
@@ -69,6 +73,7 @@ const db=firebase.database(app);
 function listen(p,f){db.ref(p).on("value",s=>{f(s.val());render();pushVmix()})}
 listen("program/live/live/lineup",v=>L.lineup=v||{});
 listen("program/live/live/bench",v=>L.bench=v||{});
+listen("program/live/live/startLineup",v=>L.start=v||{});
 listen("program/live/roster",v=>L.roster=v||{});
 listen("program/live/live/libero",v=>L.libero=v||{});
 listen("program/live/live/servingPlayer",v=>{L.serving=v;scSched()});
@@ -155,11 +160,53 @@ function save(){render();pushVmix()}
 
 // ---------- Spieler ----------
 function team(t){return"team"+t}
-function field(t){return(L.lineup[team(t)]||[]).slice(0,6)}
+function rawField(t){return(L.lineup[team(t)]||[]).slice(0,6)}   // Aufstellung genau wie DVV (Libero erst, wenn DVV ihn einträgt)
+// ---------- Libero: DVV trägt Ein-/Auswechslung erst nach dem nächsten Punkt ein ----------
+// Darum setzen wir ihn selbst: Libero ersetzt den Mittelblocker der hinteren Reihe, außer dieser schlägt gerade auf.
+// Merkt sich, WEN der Libero ersetzt (partner), damit auch nach Rotation der richtige Spieler zurückkommt.
+function libOf(t){
+  const f=rawField(t),inF=f.find(p=>p&&isLib(p,t));if(inF)return inF;
+  const li=L.libero[team(t)];if(li&&li.uuid)return li;
+  const r=L.roster&&L.roster[team(t)];return((r&&r.liberos)||[])[0]||null}
+function baseOf(t){   // 6 Feldspieler OHNE Libero (der ersetzte Mittelblocker wird zurückgesetzt); bei Unklarheit = DVV-Rohdaten
+  const f=rawField(t),S=LB[t],sig=L.uuid+"|"+L.setNo+"|"+f.map(p=>p?p.uuid:"").join();
+  if(S.sig===sig&&S.base)return S.base;
+  if(S.mu!==L.uuid||S.set!==L.setNo){S.prev=null;S.partner=null;S.mu=L.uuid;S.set=L.setNo}   // neuer Satz/Match
+  S.sig=sig;
+  const full=f.length===6&&f.every(Boolean),li=full?f.findIndex(p=>isLib(p,t)):-1;
+  let base=f;
+  if(full&&li<0){S.prev=f;S.partner=null}
+  else if(full){
+    const inS=new Set(f.filter((p,i)=>i!==li).map(p=>p.uuid)),miss=p=>p&&!inS.has(p.uuid);
+    let c=null;const pm=(S.prev||[]).filter(miss);
+    if(pm.length===1)c=pm[0];                                                    // 1) Vergleich mit der letzten bekannten Aufstellung
+    else if(S.partner&&pm.some(p=>p.uuid===S.partner.uuid))c=S.partner;          // 2) bekannter Partner (Wechsel nebenbei)
+    if(!c){const m=((L.start&&L.start[team(t)])||[]).filter(p=>miss(p)&&!isLib(p,t));if(m.length===1)c=m[0]}   // 3) Start-Aufstellung des Satzes
+    if(!c){const m=(L.bench[team(t)]||[]).filter(p=>miss(p)&&p.role==="Mittelblock");if(m.length===1)c=m[0]}    // 4) einziger Mittelblocker auf der Bank
+    S.partner=c;
+    if(c){base=f.slice();base[li]=c;S.prev=base}
+  }
+  S.base=base;return base}
+function backMB(b){   // Index des Mittelblockers in der hinteren Reihe (Rotation vom Zuspieler wie in fieldRoles)
+  const zs=b.map((p,i)=>p.role==="Zuspieler"?i:-1).filter(i=>i>=0);
+  const mb=zs.length===1?b.map((p,i)=>roleOrder[(i-zs[0]+6)%6]==="Mittelblock"?i:-1).filter(i=>i>=0)
+                        :b.map((p,i)=>p.role==="Mittelblock"?i:-1).filter(i=>i>=0);
+  const back=mb.filter(i=>BACK.includes(i));return back.length===1?back[0]:-1}
+function field(t){   // was die Anzeige/Statistik als "auf dem Feld" nimmt
+  const f=rawField(t);
+  if(!LIB_AUTO||f.length!==6||f.some(p=>!p))return f;
+  const b=baseOf(t);if(!b||b.some(p=>isLib(p,t)))return f;            // Partner unklar -> DVV unverändert
+  const lib=libOf(t);if(!lib)return f;
+  const li=f.findIndex(p=>isLib(p,t));
+  if(li>=0&&b[li].role!=="Mittelblock")return f;                       // Libero ersetzt bei diesem Team keinen Mittelblocker -> DVV vertrauen
+  const m=backMB(b);if(m<0)return f;
+  if(srvUuid()&&srvUuid()===b[m].uuid)return b;                        // Mittelblocker schlägt auf -> er ist auf dem Feld
+  const o=b.slice();o[m]=lib;return o}
 function benchList(t){
-  const f=new Set(field(t).map(p=>p&&p.uuid)),out=[];
-  (L.bench[team(t)]||[]).forEach(p=>{if(p&&!f.has(p.uuid))out.push(p)});
-  const li=L.libero[team(t)];if(li&&!f.has(li.uuid)&&!out.find(p=>p.uuid===li.uuid))out.push(li);
+  const f=field(t),fs=new Set(f.map(p=>p&&p.uuid)),out=[];
+  const add=p=>{if(p&&p.uuid&&!fs.has(p.uuid)&&!out.find(x=>x.uuid===p.uuid))out.push(p)};
+  (L.bench[team(t)]||[]).forEach(add);add(libOf(t));
+  const b=baseOf(t);if(b&&b.length===6)b.forEach(add);                 // der vom Libero ersetzte Mittelblocker
   return out;
 }
 function playerInfo(u){for(const t of[1,2])for(const p of field(t).concat(benchList(t)))if(p&&p.uuid===u)return p;return null}
@@ -197,7 +244,7 @@ function setGrade(t,g){const q=sel[t];q.g=g;if(q.pl)return commit(t);render()}  
 function pEl(t,p,small,role){
   if(!p)return'<div class="pw"></div>';
   const q=sel[t],c=small?"":"";
-  return`<div class="pw"><div class="p ${q.pl===p.uuid?"sel":""} ${p.uuid===srvUuid()?"srv":""} ${flash&&flash.pl===p.uuid&&flash.t===t?"ok":""}" style="background:${COL[t]}" onclick="pick(${t},'${p.uuid}')">${p.num}</div>${small?"":`<div class="nm">${(p.name||"").split(" ").slice(-1)[0]}${ABBR[role]?` | ${ABBR[role]}`:""}</div>`}</div>`;
+  return`<div class="pw"><div class="p ${q.pl===p.uuid?"sel":""} ${p.uuid===srvUuid()?"srv":""} ${flash&&flash.pl===p.uuid&&flash.t===t?"ok":""}" style="background:${COL[t]}" onclick="pick(${t},'${p.uuid}')">${p.num}</div>${small?"":`<div class="nm"><span class="sn">${(p.name||"").split(" ").slice(-1)[0]}</span>${ABBR[role]?`<span class="rl">&nbsp;|&nbsp;${ABBR[role]}</span>`:""}</div>`}</div>`;
 }
 function block(t){
   const f=field(t),rl=fieldRoles(t),g=i=>pEl(t,f[i],false,rl[i]),top=t===topTeam,row=a=>`<div class="row">${a.map(g).join("")}</div>`,front=row(top?[1,2,3]:[3,2,1]),back=row(top?[0,5,4]:[4,5,0]);
@@ -280,7 +327,8 @@ function doVmix(){
   Object.values(agg().pl).forEach(p=>{const q=pl[p.uuid]||(pl[p.uuid]={uuid:p.uuid,team:p.team,teamName:L.names[p.team]||"",num:p.num||"",name:p.name||"",role:(playerInfo(p.uuid)||{}).role||"",photo:(playerInfo(p.uuid)||{}).photo||""});
     Object.assign(q,{pts:p.pts,atk:p.atk,blk:p.blk,ace:p.ace,err:p.err,errs:p.errs,...recFields(p.r),...svFields(p)})});
   const all=Object.values(pl).filter(p=>p.pts>0).sort((a,b)=>b.pts-a.pts||b.atk-a.atk);
-  put("stats_cur",[cur]);put("stats_last",[last]);put("stats_players",pl);put("stats_field",[fieldInfo()]);
+  const mt={};teamBlock(mt,events);   // ganzes Spiel (alle Sätze) für die Team-Zeile der Kommentator-Seite
+  put("stats_match",[mt]);put("stats_cur",[cur]);put("stats_last",[last]);put("stats_players",pl);{const fi=fieldInfo();for(const t of[1,2])if(fi["t"+t].length)put("stats_field/0/t"+t,fi["t"+t])}   // пустую расстановку (между сетами) не пишем: титры комментатора держат последний состав
   // подающий и серия очков подряд в текущем сэте (для страницы комментаторов)
   const cs=events.filter(e=>e.set===s.cur&&e.pt!=null);let run=0,rt=0;
   if(cs.length){rt=cs[cs.length-1].pt;for(let i=cs.length-1;i>=0&&cs[i].pt===rt;i--)run++}
