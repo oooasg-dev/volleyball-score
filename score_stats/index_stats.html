@@ -45,14 +45,32 @@ body{font-family:-apple-system,"Segoe UI",sans-serif;background:#f0f0f0;margin:0
 @keyframes fade{0%,70%{opacity:1}100%{opacity:0}}
 .p.ok{animation:okp .7s;box-shadow:0 0 0 5px #4caf50,0 0 14px 6px #4caf5099}
 @keyframes okp{0%{transform:scale(1.4)}100%{transform:scale(1)}}
+.tools{display:flex;gap:6px;margin:4px 0}.tools button{flex:1;height:34px;border:0;border-radius:9px;background:#cfd8dc;font-weight:700;font-size:14px}
+.tools button.on{background:#ff9800}.tools button.need{background:#ffb74d;animation:fade2 1.2s infinite alternate}
+@keyframes fade2{to{opacity:.55}}
+#ov{display:none;position:fixed;inset:0;background:#0009;z-index:30;overflow:auto;-webkit-user-select:auto;user-select:auto}
+.mb{background:#fff;border-radius:14px;max-width:380px;margin:10px auto;padding:12px;box-sizing:border-box}
+.mb h3{margin:0 0 6px;font-size:17px}.mb label{display:block;font-size:12px;font-weight:700;color:#555;margin:7px 0 2px}
+.mb textarea,.mb select,.mb input{width:100%;box-sizing:border-box;font-size:15px;padding:6px;border:1px solid #b0bec5;border-radius:8px;background:#fff}
+.mb textarea{height:120px}.mb button{border:0;border-radius:9px;background:#546e7a;color:#fff;font-weight:700;font-size:15px;padding:10px 12px;margin:6px 4px 0 0}
+.mb button.go{background:#2e7d32}.mb .hint{font-size:12px;color:#607d8b;margin:3px 0}.mb .msg{font-size:13px;font-weight:600;min-height:16px;margin-top:4px;color:#2e7d32}.mb .msg.err{color:#c62828}
+.mb .row{display:flex;gap:6px}.mb .row>*{flex:1;min-width:0}
+.mb .court{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;background:#b1bdc5;border-radius:10px;padding:5px}
+.mb .court div{font-size:11px;text-align:center;font-weight:700;color:#37474f}.mb .court select{font-size:16px;font-weight:700;text-align:center;padding:5px 1px}
+.mb .bn{display:block;width:100%;text-align:left;background:#cfd8dc;color:#111;margin:4px 0}.mb .bn.z{background:#ffe082}
+.feed{font-size:13px;font-weight:700;text-align:center;color:#37474f;margin:3px 0 0}.feed.bad{color:#e65100}
+.rb{display:inline-flex;gap:4px}.rb button{height:28px;width:34px;border:0;border-radius:7px;background:#cfd8dc;font-size:16px;font-weight:700;padding:0}
 .log{font-size:14px;font-weight:600;color:#37474f;text-align:center;min-height:18px;padding-bottom:2px}
 
 </style></head><body><div class="w">
 <div class="top"><button onclick="swap()">⇅</button>
 <div class="ss" id="s1">0</div><div class="sc" id="pts">0:0</div><div class="ss" id="s2">0</div>
 <button id="undo" title="Тап: отмена · удержать: сброс всего">↩︎</button></div>
+<div class="feed" id="feed"></div>
+<div class="tools"><button id="bsub" onclick="toggleSub()">🔄 Замена</button><button id="bset" onclick="openSetup()">⚙ Состав</button></div>
 <div id="app"></div><div class="log" id="log"></div>
 </div>
+<div id="ov" onclick="if(event.target===this)closeOv()"><div class="mb" id="ovb"></div></div>
 <script>
 const VS="https://volley-stats-14e43-default-rtdb.firebaseio.com";
 const COL={1:"#1976d2",2:"#c62828"},TXT={1:"#0d47a1",2:"#b71c1c"};
@@ -78,9 +96,14 @@ listen("program/live/roster",v=>L.roster=v||{});
 listen("program/live/live/libero",v=>L.libero=v||{});
 listen("program/live/live/servingPlayer",v=>{L.serving=v;scSched()});
 listen("program/live/live/currentSetScore",v=>{L.score=v;L.scoreSeen=true;scSched()});
+listen("program/live/live/manual",v=>{L.man=v||null;render()});
+listen("program/live/live/setsWon",v=>{L.setsWon=v||{};render()});
+listen("program/live/meta/team1Id",v=>{L.tid=L.tid||{};L.tid[1]=v||""});
+listen("program/live/meta/team2Id",v=>{L.tid=L.tid||{};L.tid[2]=v||""});
 listen("program/live/live/setNumber",v=>{L.setNo=v;scSched()});
 listen("program/live/live/servingTeam",v=>{L.servingTeam=v;scSched()});
 listen("program/live/meta/team1Name",v=>L.names[1]=v||"Team 1");
+listen("program/live/meta/mode",v=>L.mode=v||"");
 listen("program/live/meta/team2Name",v=>L.names[2]=v||"Team 2");
 const vdb=firebase.database(firebase.initializeApp({databaseURL:VS},"vs"));
 let jref=null,keys=[];
@@ -106,7 +129,7 @@ function scEval(){
   const drop=n=>Object.keys(serves).forEach(k=>{const x=serves[k];if(x&&x.set===set&&x.n>n)sref.child(k).remove()});
   const put=n=>{const h=SCH[n-1],k=set+"_"+n;
     if(!h||!h.p||!h.p.uuid){sref.child(k).remove();return}
-    sref.child(k).set({set:set,n:n,team:h.team,pl:h.p.uuid,num:h.p.num||null,name:h.p.name||null})};
+    sref.child(k).set({set:set,n:n,team:h.team,pl:h.p.uuid,num:h.p.num||null,name:clean(h.p.name)||null})};
   if(!SC||SC.set!==set){SCH={};drop(tot)}                              // Start / Satzwechsel: Reste über dem Stand löschen
   else if(tot<SC.t){drop(tot);Object.keys(SCH).forEach(k=>{if(+k>tot)delete SCH[k]})}   // Tisch hat Punkte zurückgenommen
   else if(tot===SC.t+1)put(tot);                                       // ein Punkt dazu
@@ -132,7 +155,7 @@ function commit(t){
   if(q.skill==="rec"&&!q.g)return;
   const s=replay(events),p=q.pl?playerInfo(q.pl):null,rec=q.skill==="rec",sv=rec?(q.srvP||playerInfo(srvUuid())||L.serving||{}):{};
   const ev={ts:Date.now(),set:s.cur,skill:q.skill,err:q.skill==="err"?(q.err||"other"):null,
-    team:t,pt:rec?(q.g==="="?3-t:null):(q.skill==="err"?3-t:t),pl:p?p.uuid:null,num:p?p.num:null,name:p?p.name:null,grade:rec?q.g:null,
+    team:t,pt:rec?(q.g==="="?3-t:null):(q.skill==="err"?3-t:t),pl:p?p.uuid:null,num:p?p.num:null,name:p?clean(p.name):null,grade:rec?q.g:null,
     srv:rec?(sv.uuid||null):null,srvNum:rec?(sv.num||null):null,srvName:rec?(sv.name||null):null};
   if(jref)jref.push(ev);else events.push(ev);
   flash={t,pl:ev.pl,txt:`${evTxt(ev)} · ${ev.num?"#"+ev.num+" "+short(ev.name):"ohne Spieler"}`};
@@ -187,7 +210,10 @@ function baseOf(t){   // 6 Feldspieler OHNE Libero (der ersetzte Mittelblocker w
     if(c){base=f.slice();base[li]=c;S.prev=base}
   }
   S.base=base;return base}
-function backMB(b){   // Index des Mittelblockers in der hinteren Reihe (Rotation vom Zuspieler wie in fieldRoles)
+const MROLES=new Set(["Zuspieler","Aussenangriff","Mittelblock","Diagonal"]);
+const explicitRoles=(f,t)=>isManual()&&f.length===6&&f.every(p=>p&&(isLib(p,t)||MROLES.has(p.role)));   // ручной состав: роли заданы вручную, а не по классической схеме
+function backMB(b,t){
+  if(explicitRoles(b,t)){const mb=b.map((p,i)=>p.role==="Mittelblock"&&BACK.includes(i)?i:-1).filter(i=>i>=0);return mb.length===1?mb[0]:-1}   // Index des Mittelblockers in der hinteren Reihe (Rotation vom Zuspieler wie in fieldRoles)
   const zs=b.map((p,i)=>p.role==="Zuspieler"?i:-1).filter(i=>i>=0);
   const mb=zs.length===1?b.map((p,i)=>roleOrder[(i-zs[0]+6)%6]==="Mittelblock"?i:-1).filter(i=>i>=0)
                         :b.map((p,i)=>p.role==="Mittelblock"?i:-1).filter(i=>i>=0);
@@ -199,7 +225,7 @@ function field(t){   // was die Anzeige/Statistik als "auf dem Feld" nimmt
   const lib=libOf(t);if(!lib)return f;
   const li=f.findIndex(p=>isLib(p,t));
   if(li>=0&&b[li].role!=="Mittelblock")return f;                       // Libero ersetzt bei diesem Team keinen Mittelblocker -> DVV vertrauen
-  const m=backMB(b);if(m<0)return f;
+  const m=backMB(b,t);if(m<0)return f;
   if(srvUuid()&&srvUuid()===b[m].uuid)return b;                        // Mittelblocker schlägt auf -> er ist auf dem Feld
   const o=b.slice();o[m]=lib;return o}
 function benchList(t){
@@ -217,6 +243,7 @@ const ABBR={Zuspieler:"Z",Aussenangriff:"AA",Mittelblock:"MB",Diagonal:"D",Liber
 function isLib(p,t){const r=L.roster&&L.roster[team(t)],libs=(r&&r.liberos)||[];return libs.length?libs.some(l=>l.uuid===p.uuid):p.role==="Libero"}
 function fieldRoles(t){
   const f=field(t);if(f.length!==6||f.some(p=>!p))return f.map(p=>p?(isLib(p,t)?"Libero":p.role||""):"");
+  if(explicitRoles(f,t))return f.map(p=>isLib(p,t)?"Libero":p.role);
   const zs=f.map((p,i)=>p.role==="Zuspieler"&&!isLib(p,t)?i:-1).filter(i=>i>=0),z=zs.length===1?zs[0]:-1;
   return f.map((p,i)=>isLib(p,t)?"Libero":z===-1?(p.role==="Libero"?"":p.role||""):roleOrder[(i-z+6)%6]);
 }
@@ -235,7 +262,7 @@ function arm(t,k){sel[3-t]={};let q=sel[t];
   if(k==="rec")return render();
   if(k!=="err"&&q.pl&&!q.auto)return commit(t);
   render()}
-function pick(t,u){sel[3-t]={};const q=sel[t],same=q.pl===u&&!q.auto;
+function pick(t,u){if(subMode){subTap(t,u);return}sel[3-t]={};const q=sel[t],same=q.pl===u&&!q.auto;
   q.pl=same?null:u;q.auto=false;
   if(q.pl&&q.skill&&(q.skill!=="err"||q.errSet)&&(q.skill!=="rec"||q.g))return commit(t);   // ошибка: сохраняем сразу, если тип уже выбран нажатием
   render()}
@@ -244,7 +271,7 @@ function setGrade(t,g){const q=sel[t];q.g=g;if(q.pl)return commit(t);render()}  
 function pEl(t,p,small,role){
   if(!p)return'<div class="pw"></div>';
   const q=sel[t],c=small?"":"";
-  return`<div class="pw"><div class="p ${q.pl===p.uuid?"sel":""} ${p.uuid===srvUuid()?"srv":""} ${flash&&flash.pl===p.uuid&&flash.t===t?"ok":""}" style="background:${COL[t]}" onclick="pick(${t},'${p.uuid}')">${p.num}</div>${small?"":`<div class="nm"><span class="sn">${(p.name||"").split(" ").slice(-1)[0]}</span>${ABBR[role]?`<span class="rl">&nbsp;|&nbsp;${ABBR[role]}</span>`:""}</div>`}</div>`;
+  return`<div class="pw"><div class="p ${q.pl===p.uuid?"sel":""} ${p.uuid===srvUuid()?"srv":""} ${flash&&flash.pl===p.uuid&&flash.t===t?"ok":""}" style="background:${COL[t]}" onclick="pick(${t},'${p.uuid}')">${p.num}</div>${small?"":`<div class="nm"><span class="sn">${E(surn(p.name))}</span>${ABBR[role]?`<span class="rl">&nbsp;|&nbsp;${ABBR[role]}</span>`:""}</div>`}</div>`;
 }
 function block(t){
   const f=field(t),rl=fieldRoles(t),g=i=>pEl(t,f[i],false,rl[i]),top=t===topTeam,row=a=>`<div class="row">${a.map(g).join("")}</div>`,front=row(top?[1,2,3]:[3,2,1]),back=row(top?[0,5,4]:[4,5,0]);
@@ -253,18 +280,24 @@ function block(t){
   const sub=q.skill==="err"?`<div class="sub">${Object.keys(ERR).map(k=>`<button class="${q.err===k?"on":""}" onclick="setErr(${t},'${k}')">${ERR[k]}</button>`).join("")}</div>`
     :q.skill==="rec"?`<div class="sub">${GR.map(g=>`<button class="${q.g===g?"on":""}" onclick="setGrade(${t},'${g}')">${g}</button>`).join("")}</div>`:"";
   const first=t===topTeam;
-  return`<div class="blk">${flash&&flash.t===t?`<div class="toast">✓ ${flash.txt}</div>`:""}<div class="rows"><div class="hd"><span style="color:${TXT[t]}">${L.names[t]||"Team "+t}</span><span>${stat(t)}</span></div>${first?back+front:front+back}</div>${sub||`<div class="bench">${b||'<span class="nm">Bank leer</span>'}</div>`}
+  return`<div class="blk">${flash&&flash.t===t?`<div class="toast">✓ ${flash.txt}</div>`:""}<div class="rows"><div class="hd"><span style="color:${TXT[t]}">${L.names[t]||"Team "+t}</span>${(L.mode==="SIMPLE"||isManual())?`<span class="rb"><button title="назад" onclick="rotT(${t},-1)">⟲</button><button title="вперёд" onclick="rotT(${t},1)">⟳</button></span>`:""}<span>${stat(t)}</span></div>${first?back+front:front+back}</div>${sub||`<div class="bench">${b||'<span class="nm">Bank leer</span>'}</div>`}
   <div class="act">${acts}<button class="ok" ${q.skill&&(q.skill!=="rec"||q.g)?"":"disabled"} onclick="commit(${t})">OK</button></div></div>`;
 }
 function stat(t){const c=replay(events).cur,a=agg(events.filter(e=>e.set===c)).team[t];return`${a.atk+a.blk+a.ace} (A${a.atk} B${a.blk} S${a.ace}) F${a.err}`}
 function render(){
+  uiState();
   for(const t of[1,2]){const k=srvTeam()===3-t?"rec":"ace",q=sel[t];if(((q.skill==="rec"&&!q.srvP)||q.skill==="ace")&&q.skill!==k)sel[t]={}}   // Aufschlag gewechselt → Auswahl zurücksetzen
   const s=replay(events),o=topTeam,u=3-o;
   document.getElementById("app").innerHTML=block(o)+'<div class="net"></div>'+block(u);
   document.getElementById("pts").textContent=s.pts[1]+" : "+s.pts[2];
+  {const fe=document.getElementById("feed");   // счёт сайта (DVV/NWVV) для сверки с вашим вводом
+   if(!L.scoreSeen||!L.score){fe.textContent="";}
+   else{const fs=L.score,fa=Number(fs.team1)||0,fb=Number(fs.team2)||0,w=L.setsWon||{},same=fa===s.pts[1]&&fb===s.pts[2]&&(L.setNo==null||L.setNo===s.cur);
+     fe.className="feed"+(same?"":" bad");
+     fe.textContent=`Сайт: ${fa}:${fb} · сет ${L.setNo||"?"} · сеты ${w.team1||0}:${w.team2||0}`+(same?" ✓":` ⚠ у вас ${s.pts[1]}:${s.pts[2]} (сет ${s.cur})`)}}
   document.getElementById("s1").textContent=s.sets[1];document.getElementById("s2").textContent=s.sets[2];
   const e=events[events.length-1];
-  document.getElementById("log").textContent=e?`${evTxt(e)} · ${e.num?"#"+e.num+" "+e.name:"ohne Spieler"}`:"";
+  document.getElementById("log").textContent=e?`${evTxt(e)} · ${e.num?"#"+e.num+" "+clean(e.name):"ohne Spieler"}`:"";
 }
 
 // ---------- Statistik -> vMix ----------
@@ -300,7 +333,7 @@ const pc=(x,n)=>n?Math.round(100*x/n):"";
 function fieldInfo(){                          // кто сейчас на поле и в какой роли (для титров)
   const o={};
   for(const t of[1,2]){const rl=fieldRoles(t);
-    o["t"+t]=field(t).map((p,i)=>p?{uuid:p.uuid||"",num:String(p.num||""),name:p.name||"",short:short(p.name),role:ABBR[rl[i]]||""}:null).filter(Boolean)}
+    o["t"+t]=field(t).map((p,i)=>p?{uuid:p.uuid||"",num:String(p.num||""),name:clean(p.name),short:short(p.name),role:ABBR[rl[i]]||""}:null).filter(Boolean)}
   return o}
 function recFields(r,pre){                     // Annahme: Anzahl, Anteile in %, Index wie Data Volley
   pre=pre||"";const o={},n=r?r.n:0;o[pre+"r_n"]=n;
@@ -314,7 +347,10 @@ function svFields(x,pre){                      // Aufschlag: sv_n = alle Aufschl
     [pre+"sv_idx"]:r?Math.round(10*Object.keys(SV_W).reduce((t,k)=>t+SV_W[k]*g[k],0)/r)/10:"",
     [pre+"sv_eff_p"]:r?pc(g["#"]+g["+"]+g["!"]+g["/"],r):"",
     [pre+"sv_ace_p"]:pc(x?x.ace:0,n),[pre+"sv_err_p"]:pc(x?x.errs:0,n),[pre+"sv_good_p"]:r?pc(g["-"],rn):""}}
-const short=n=>{if(!n)return"";const a=n.split(" ");return a.length>1?a[0][0]+". "+a.slice(1).join(" "):n};
+// Имя в заявке может быть записано как "Имя | Фамилия" — тогда фамилия известна точно (составные фамилии)
+const clean=n=>String(n==null?"":n).replace(/\s*\|\s*/g," ");
+const surn=n=>{n=String(n||"");const i=n.indexOf("|");return i>=0?n.slice(i+1).trim():n.split(" ").slice(-1)[0]};
+const short=n=>{if(!n)return"";const i=String(n).indexOf("|");if(i>=0){const f=n.slice(0,i).trim(),l=n.slice(i+1).trim();return(f?f[0]+". ":"")+l}const a=n.split(" ");return a.length>1?a[0][0]+". "+a.slice(1).join(" "):n};
 let vt=null;function pushVmix(){clearTimeout(vt);vt=setTimeout(doVmix,300)}
 function put(path,val){return fetch(`${VS}/${path}.json`,{method:"PUT",body:JSON.stringify(val)}).catch(()=>{})}
 function teamBlock(o,evs,set){const B=agg(evs,set);for(const t of[1,2]){const T=B.team[t];o[`t${t}_pts`]=T.atk+T.blk+T.ace;["atk","blk","ace","err","errs"].forEach(k=>o[`t${t}_${k}`]=T[k]);Object.assign(o,recFields(T.r,`t${t}_`),svFields(T,`t${t}_`))}}
@@ -323,8 +359,8 @@ function doVmix(){
   const cur={set:s.cur,pts1:s.pts[1],pts2:s.pts[2],sets1:s.sets[1],sets2:s.sets[2]};teamBlock(cur,events.filter(e=>e.set===s.cur),s.cur);
   const lp=(s.hist[n-1]||":").split(":"),last={set:n,pts1:lp[0],pts2:lp[1]};teamBlock(last,n?events.filter(e=>e.set===n):[],n);
   const pl={};
-  for(const t of[1,2])Object.values((L.roster&&L.roster[team(t)])||{}).forEach(p=>{if(p&&p.uuid)pl[p.uuid]={uuid:p.uuid,team:t,teamName:L.names[t]||"",num:p.num||"",name:p.name||"",role:p.role||"",photo:p.photo||"",pts:0,atk:0,blk:0,ace:0,err:0,errs:0,...recFields(null),...svFields(null)}});
-  Object.values(agg().pl).forEach(p=>{const q=pl[p.uuid]||(pl[p.uuid]={uuid:p.uuid,team:p.team,teamName:L.names[p.team]||"",num:p.num||"",name:p.name||"",role:(playerInfo(p.uuid)||{}).role||"",photo:(playerInfo(p.uuid)||{}).photo||""});
+  for(const t of[1,2])Object.values((L.roster&&L.roster[team(t)])||{}).forEach(p=>{if(p&&p.uuid)pl[p.uuid]={uuid:p.uuid,team:t,teamName:L.names[t]||"",num:p.num||"",name:clean(p.name),role:p.role||"",photo:p.photo||"",pts:0,atk:0,blk:0,ace:0,err:0,errs:0,...recFields(null),...svFields(null)}});
+  Object.values(agg().pl).forEach(p=>{const q=pl[p.uuid]||(pl[p.uuid]={uuid:p.uuid,team:p.team,teamName:L.names[p.team]||"",num:p.num||"",name:clean(p.name),role:(playerInfo(p.uuid)||{}).role||"",photo:(playerInfo(p.uuid)||{}).photo||""});
     Object.assign(q,{pts:p.pts,atk:p.atk,blk:p.blk,ace:p.ace,err:p.err,errs:p.errs,...recFields(p.r),...svFields(p)})});
   const all=Object.values(pl).filter(p=>p.pts>0).sort((a,b)=>b.pts-a.pts||b.atk-a.atk);
   const mt={};teamBlock(mt,events);   // ganzes Spiel (alle Sätze) für die Team-Zeile der Kommentator-Seite
@@ -338,6 +374,127 @@ function doVmix(){
   for(const g in byT)for(let i=0;i<5;i++)flat(top5,`${g}_${i+1}_`,byT[g][i]);
   const duel={};flat(duel,"t1_",byT.t1[0]);flat(duel,"t2_",byT.t2[0]);
   put("stats_top5",[top5]);put("stats_duel",[duel]);
+}
+
+// ---------- Ручной состав (матчи без цифрового протокола, напр. NWVV) ----------
+// Пишет в sams-score: matches/<uuid>/manual. Слушатель достраивает program/live и сам вращает состав.
+const E=s=>String(s==null?"":s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const vals=x=>Array.isArray(x)?x.filter(Boolean):x?Object.values(x):[];
+let subMode=false,MAN={};
+const isManual=()=>[1,2].some(t=>{const r=L.roster&&L.roster[team(t)];return r&&vals(r.players).concat(vals(r.liberos)).some(p=>String(p.uuid).startsWith("man-"))});
+const hasField=()=>[1,2].every(t=>rawField(t).length===6);
+function uiState(){
+  const b=document.getElementById("bsub"),c=document.getElementById("bset");if(!b)return;
+  const tl=b.parentNode,show=L.mode==="SIMPLE"||isManual();tl.style.display=show?"flex":"none";   // DVV-матч: состав и замены идут из протокола
+  if(!show&&subMode)subMode=false;
+  b.className=subMode?"on":"";
+  const carried=L.man&&L.man.source==="carried";
+  c.className=(L.uuid&&!hasField())||carried?"need":"";
+  c.textContent=carried?`⚙ Сет ${L.man.set}: состав из прошлого — проверьте!`:"⚙ Состав";
+}
+function closeOv(){document.getElementById("ov").style.display="none"}
+function openOv(h){document.getElementById("ovb").innerHTML=h;document.getElementById("ov").style.display="block"}
+function mpush(path,v){if(!L.uuid)return Promise.reject(new Error("нет матча"));return db.ref(`matches/${L.uuid}/manual/${path}`).push(v)}
+function toggleSub(){
+  if(!subMode&&!isManual()){alert("Замены ведёт DVV-протокол. Ручные замены — только для матчей с ручным составом (⚙ Состав).");return}
+  subMode=!subMode;sel={1:{},2:{}};render();
+  document.getElementById("log").textContent=subMode?"Режим замены: нажмите игрока на поле":"";
+}
+function subTap(t,u){
+  const fl=field(t),i=fl.findIndex(x=>x&&x.uuid===u);
+  if(i<0){document.getElementById("log").textContent="Нажмите игрока НА ПОЛЕ, которого меняем";return}
+  const rawF=rawField(t),p=rawF[i]||fl[i],under=fl[i]&&fl[i].uuid!==p.uuid;   // под либеро на самом деле стоит заменённый им игрок
+  const onRaw=new Set(rawF.map(x=>x&&x.uuid)),r=L.roster&&L.roster[team(t)];
+  const cand=vals(r&&r.players).filter(x=>!onRaw.has(x.uuid)&&!isLib(x,t)).sort((a,b)=>(+a.num||999)-(+b.num||999));   // только те, кого реально нет на площадке
+  const isZ=p.role==="Zuspieler",RB=[["Aussenangriff","Außen"],["Mittelblock","Mitte"],["Diagonal","Diagonal"]].filter(x=>x[0]!==p.role);
+  openOv(`<h3>#${E(p.num)} ${E(clean(p.name))}${under?" (под либеро)":""} — кто входит?</h3>`+
+    (cand.length?cand.map(b=>`<button class="bn" onclick="doSub(${t},'${E(p.num)}','${E(b.num)}')">#${E(b.num)} ${E(clean(b.name))}</button>`).join(""):'<div class="hint">Скамейка пуста</div>')+
+    (isZ?"":`<button class="bn z" onclick="doSetter(${t},'${E(p.num)}')">★ Назначить связующим (без замены)</button>`)+
+    `<div class="hint" style="margin-top:8px">Роль этого игрока (если показана неверно):</div><div class="row">`+
+    RB.map(x=>`<button class="bn" onclick="doRole(${t},'${E(p.num)}','${x[0]}')">${x[1]}</button>`).join("")+`</div>`+
+    `<button onclick="closeOv()">Отмена</button>`);
+}
+async function doRole(t,num,role){
+  try{await mpush("subs",{type:"role",team:team(t),set:L.setNo||1,num:String(num),role:role,ts:Date.now()});subMode=false;closeOv();render();document.getElementById("log").textContent=`✓ Роль #${num}: ${role}`}
+  catch(e){alert("Не записалось: "+e.message)}
+}
+async function rotT(t,dir){
+  try{await mpush("subs",{type:"rotate",team:team(t),dir:dir,set:L.setNo||1,ts:Date.now()});document.getElementById("log").textContent=`✓ ${L.names[t]||"Team "+t}: прокрутка ${dir>0?"вперёд":"назад"}`}
+  catch(e){alert("Не записалось: "+e.message)}
+}
+async function doSub(t,out,inn){
+  try{await mpush("subs",{team:team(t),set:L.setNo||1,in:String(inn),out:String(out),ts:Date.now()});subMode=false;closeOv();render();document.getElementById("log").textContent=`✓ Замена ${out} → ${inn}`}
+  catch(e){alert("Не записалось: "+e.message)}
+}
+async function doSetter(t,num){
+  try{await mpush("subs",{type:"setter",team:team(t),set:L.setNo||1,num:String(num),ts:Date.now()});subMode=false;closeOv();render();document.getElementById("log").textContent=`✓ Связующий: #${num}`}
+  catch(e){alert("Не записалось: "+e.message)}
+}
+
+// ---- окно «Состав»: заявки, расстановка сета, кто подаёт первым ----
+const POS=[[4,3,2],[5,6,1]];
+function parseR(text){const pl=[],lib=[],seen=new Set();
+  String(text||"").split(/\r?\n/).forEach(l=>{if(!l.trim())return;const[n,name,m]=l.split(",").map(x=>x.trim());if(!n||seen.has(n))return;seen.add(n);(/^L[12]?$/i.test(m||"")?lib:pl).push({num:n,name:name||""})});
+  return{pl,lib}}
+const mrost=t=>parseR(document.getElementById("mr"+t).value);
+const mlbl=p=>p.num+(p.name?" "+surn(p.name):"");
+function mopts(sel,list,empty){const v=sel.value;sel.innerHTML=(empty?`<option value="">${empty}</option>`:"")+list.map(p=>`<option value="${E(p.num)}">${E(mlbl(p))}</option>`).join("");if([...sel.options].some(o=>o.value===v))sel.value=v}
+function mfill(){[1,2].forEach(t=>{const r=mrost(t);for(let k=1;k<=6;k++)mopts(document.getElementById(`mp${t}_${k}`),r.pl,"–");mz(t)})}
+const mline=t=>[1,2,3,4,5,6].map(k=>document.getElementById(`mp${t}_${k}`).value);
+function mz(t){const on=mline(t).filter(Boolean);mopts(document.getElementById("mz"+t),mrost(t).pl.filter(p=>on.includes(p.num)),"–")}
+function mload(){
+  const n=document.getElementById("mset").value,s=(MAN.sets&&(MAN.sets[n]||MAN.sets[+n]))||null;
+  [1,2].forEach(t=>{const a=s?vals(s[team(t)]):[];for(let k=1;k<=6;k++)document.getElementById(`mp${t}_${k}`).value=a[k-1]||"";mz(t);document.getElementById("mz"+t).value=s?String(s["z"+t]||""):"";document.getElementById("marr"+t).value=s&&s["arr"+t]==="B"?"B":"A"});
+  document.getElementById("mfirst").value=s?s.first||"":"";
+}
+function mmsg(t,bad){const e=document.getElementById("mmsg");e.textContent=t;e.className="msg"+(bad?" err":"")}
+async function openSetup(){
+  if(subMode){subMode=false;render()}
+  if(!L.uuid){alert("Матч не выбран (program/matchUuid пуст).");return}
+  try{MAN=(await db.ref(`matches/${L.uuid}/manual`).once("value")).val()||{}}catch(e){MAN={}}
+  const rt=Object.assign({},MAN.rosterText||{}),note=[];
+  for(const t of[1,2]){const id=L.tid&&L.tid[t];if(rt[team(t)]||!id)continue;   // заявки ещё нет: берём из прошлого матча этой команды
+    try{const a=(await db.ref("team_rosters/"+id).once("value")).val();if(a){rt[team(t)]=a;note.push(L.names[t])}}catch(e){}}
+  const ct=(c,i)=>`<div><div>поз. ${i}</div><select id="mp${c}_${i}" onchange="mz(${c})"></select></div>`;
+  const court=c=>POS.flat().map(i=>ct(c,i)).join("");
+  openOv(`<h3>⚙ Состав</h3><div class="hint">Заявка: <b>номер, Имя Фамилия</b> (составная фамилия: <b>номер, Имя | Фамилия</b>). Либеро: <b>номер, Имя, L1</b></div>
+  <label style="color:${TXT[1]}">${E(L.names[1]||"Heim")}</label><textarea id="mr1" oninput="mfill();mload2()">${E(rt.team1||"")}</textarea>
+  <label style="color:${TXT[2]}">${E(L.names[2]||"Gast")}</label><textarea id="mr2" oninput="mfill();mload2()">${E(rt.team2||"")}</textarea>
+  <div class="hint">${note.length?"Подставлено из прошлого матча: "+E(note.join(", "))+". Проверьте номера и сохраните.":""}</div>
+  <button class="go" onclick="saveR()">Сохранить заявки</button>
+  <div class="row"><div><label>Сет</label><select id="mset" onchange="mload()">${[1,2,3,4,5].map(i=>`<option value="${i}">${i}</option>`).join("")}</select></div>
+  <div><label>Первым подаёт</label><select id="mfirst"><option value="">как в ленте</option><option value="team1">${E(L.names[1]||"Heim")}</option><option value="team2">${E(L.names[2]||"Gast")}</option></select></div></div>
+  <div class="hint">Позиции по ротации, подающий — поз. 1. Посреди сета вводите расстановку, которая на площадке сейчас.</div>
+  <label style="color:${TXT[1]}">${E(L.names[1]||"Heim")}</label><div class="court">${court(1)}</div>
+  <label style="color:${TXT[2]}">${E(L.names[2]||"Gast")}</label><div class="court">${court(2)}</div>
+  <div class="row"><div><label>Связующий 1</label><select id="mz1"></select></div><div><label>Связующий 2</label><select id="mz2"></select></div></div>
+  <div class="hint">Порядок после связующего по кругу (от этого зависят роли и кого заменяет либеро):</div>
+  <div class="row"><div><label>Команда 1</label><select id="marr1"><option value="A">Außen → Mitte → Diag → Außen → Mitte</option><option value="B">Mitte → Außen → Diag → Mitte → Außen</option></select></div>
+  <div><label>Команда 2</label><select id="marr2"><option value="A">Außen → Mitte → Diag → Außen → Mitte</option><option value="B">Mitte → Außen → Diag → Mitte → Außen</option></select></div></div>
+  <button onclick="mprev()">Как в прошлом сете</button><button class="go" onclick="saveS()">Сохранить расстановку</button>
+  <div class="msg" id="mmsg"></div><button onclick="closeOv()">Закрыть</button>`);
+  document.getElementById("mset").value=L.setNo||1;mfill();mload();
+}
+function mload2(){}
+async function saveR(){
+  const o={team1:document.getElementById("mr1").value,team2:document.getElementById("mr2").value};
+  try{await db.ref(`matches/${L.uuid}/manual/rosterText`).set(o);for(const t of[1,2]){const id=L.tid&&L.tid[t];if(id&&o[team(t)].trim())db.ref("team_rosters/"+id).set(o[team(t)])}   // запоминаем заявку команды на следующий матч
+  (MAN.rosterText=o);const a=mrost(1),b=mrost(2);mmsg(`✓ ${a.pl.length}+${a.lib.length}L / ${b.pl.length}+${b.lib.length}L`)}catch(e){mmsg("Не записалось: "+e.message,1)}
+}
+function mprev(){
+  const n=+document.getElementById("mset").value,s=MAN.sets&&(MAN.sets[n-1]||MAN.sets[String(n-1)]);
+  if(!s)return mmsg("Сет "+(n-1)+" не сохранён",1);
+  [1,2].forEach(t=>{const a=vals(s[team(t)]);for(let k=1;k<=6;k++)document.getElementById(`mp${t}_${k}`).value=a[k-1]||"";mz(t);document.getElementById("mz"+t).value=String(s["z"+t]||"");document.getElementById("marr"+t).value=s["arr"+t]==="B"?"B":"A"});
+  mmsg("Скопировано из сета "+(n-1)+" — проверьте и сохраните");
+}
+async function saveS(){
+  const n=document.getElementById("mset").value,o={first:document.getElementById("mfirst").value,ts:Date.now()};
+  for(const t of[1,2]){const a=mline(t),nm=L.names[t]||"Team "+t;
+    if(a.some(x=>!x))return mmsg("Заполните все 6 позиций: "+nm,1);
+    if(new Set(a).size!==6)return mmsg("Игрок дважды: "+nm,1);
+    if(!document.getElementById("mz"+t).value)return mmsg("Выберите связующего: "+nm,1);
+    o[team(t)]=a;o["z"+t]=document.getElementById("mz"+t).value;o["arr"+t]=document.getElementById("marr"+t).value}
+  try{await db.ref(`matches/${L.uuid}/manual/sets/${n}`).set(o);(MAN.sets=MAN.sets||{})[n]=o;mmsg("✓ Сет "+n+" сохранён")}catch(e){mmsg("Не записалось: "+e.message,1)}
 }
 render();
 </script></body></html>
