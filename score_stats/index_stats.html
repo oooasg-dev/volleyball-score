@@ -55,11 +55,12 @@ body{font-family:-apple-system,"Segoe UI",sans-serif;background:#f0f0f0;margin:0
 .mb textarea{height:120px}.mb button{border:0;border-radius:9px;background:#546e7a;color:#fff;font-weight:700;font-size:15px;padding:10px 12px;margin:6px 4px 0 0}
 .mb button.go{background:#2e7d32}.mb .hint{font-size:12px;color:#607d8b;margin:3px 0}.mb .msg{font-size:13px;font-weight:600;min-height:16px;margin-top:4px;color:#2e7d32}.mb .msg.err{color:#c62828}
 .mb .row{display:flex;gap:6px}.mb .row>*{flex:1;min-width:0}
-.mb .court{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;background:#b1bdc5;border-radius:10px;padding:5px}
-.mb .court div{font-size:11px;text-align:center;font-weight:700;color:#37474f}.mb .court select{font-size:16px;font-weight:700;text-align:center;padding:5px 1px}
-.mb .bn{display:block;width:100%;text-align:left;background:#cfd8dc;color:#111;margin:4px 0}.mb .bn.z{background:#ffe082}
-.feed{font-size:13px;font-weight:700;text-align:center;color:#37474f;margin:3px 0 0}.feed.bad{color:#e65100}
-.rb{display:inline-flex;gap:4px}.rb button{height:28px;width:34px;border:0;border-radius:7px;background:#cfd8dc;font-size:16px;font-weight:700;padding:0}
+.mb .mcourt{background:#e3f2fd;border-radius:10px;padding:6px}.mb .mcourt>div{display:flex;gap:6px;margin:4px 0}.mb .mnet{text-align:center;font-size:12px;font-weight:700;color:#455a64;border-bottom:3px solid #607d8b;margin:4px 0 2px}
+.mb .mcell{flex:1;min-width:0;position:relative;min-height:66px;border-radius:10px;background:#fff;border:2px solid #90a4ae;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:12px;line-height:1.15;padding:14px 2px 2px;box-sizing:border-box;cursor:pointer}
+.mb .mcell small{position:absolute;left:6px;top:2px;color:#607d8b;font-weight:700;font-size:11px}.mb .mcell b{font-size:22px}.mb .mcell span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mb .mcell.empty{background:#eceff1;border-style:dashed;color:#90a4ae}.mb .mcell.sel{border-color:#2e7d32;box-shadow:0 0 0 3px #a5d6a7}.mb .mcell.z{background:#fff3c4}.mb .mcell.bad{background:#ef9a9a}
+.mb .mcell .mst{position:absolute;right:2px;top:-2px;font-style:normal;font-size:22px;line-height:1;padding:4px;color:#f57f17}.mb .mpk{background:#f1f8e9;border-radius:10px;padding:6px;margin:6px 0}
+.mb .foot{position:sticky;bottom:0;background:#fff;border-top:1px solid #ddd;padding-top:6px;margin-top:8px}
 .log{font-size:14px;font-weight:600;color:#37474f;text-align:center;min-height:18px;padding-bottom:2px}
 
 </style></head><body><div class="w">
@@ -280,7 +281,7 @@ function block(t){
   const sub=q.skill==="err"?`<div class="sub">${Object.keys(ERR).map(k=>`<button class="${q.err===k?"on":""}" onclick="setErr(${t},'${k}')">${ERR[k]}</button>`).join("")}</div>`
     :q.skill==="rec"?`<div class="sub">${GR.map(g=>`<button class="${q.g===g?"on":""}" onclick="setGrade(${t},'${g}')">${g}</button>`).join("")}</div>`:"";
   const first=t===topTeam;
-  return`<div class="blk">${flash&&flash.t===t?`<div class="toast">✓ ${flash.txt}</div>`:""}<div class="rows"><div class="hd"><span style="color:${TXT[t]}">${L.names[t]||"Team "+t}</span>${(L.mode==="SIMPLE"||isManual())?`<span class="rb"><button title="назад" onclick="rotT(${t},-1)">⟲</button><button title="вперёд" onclick="rotT(${t},1)">⟳</button></span>`:""}<span>${stat(t)}</span></div>${first?back+front:front+back}</div>${sub||`<div class="bench">${b||'<span class="nm">Bank leer</span>'}</div>`}
+  return`<div class="blk">${flash&&flash.t===t?`<div class="toast">✓ ${flash.txt}</div>`:""}<div class="rows"><div class="hd"><span style="color:${TXT[t]}">${L.names[t]||"Team "+t}</span>${(L.mode==="SIMPLE"||isManual())?`<span class="rb"><button title="назад" onclick="rotT(${t},-1)">⟲</button><button title="вперёд" onclick="rotT(${t},1)">⟳</button><button title="связующий" class="${hasZ(t)?"":"warn"}" onclick="openZ(${t})">Z</button></span>`:""}<span>${stat(t)}</span></div>${first?back+front:front+back}</div>${sub||`<div class="bench">${b||'<span class="nm">Bank leer</span>'}</div>`}
   <div class="act">${acts}<button class="ok" ${q.skill&&(q.skill!=="rec"||q.g)?"":"disabled"} onclick="commit(${t})">OK</button></div></div>`;
 }
 function stat(t){const c=replay(events).cur,a=agg(events.filter(e=>e.set===c)).team[t];return`${a.atk+a.blk+a.ace} (A${a.atk} B${a.blk} S${a.ace}) F${a.err}`}
@@ -291,7 +292,8 @@ function render(){
   document.getElementById("app").innerHTML=block(o)+'<div class="net"></div>'+block(u);
   document.getElementById("pts").textContent=s.pts[1]+" : "+s.pts[2];
   {const fe=document.getElementById("feed");   // счёт сайта (DVV/NWVV) для сверки с вашим вводом
-   if(!L.scoreSeen||!L.score){fe.textContent="";}
+   if(!L.uuid){fe.className="feed bad";fe.textContent="⚠ Матч «в эфире» не выбран: статистика сохраняется только на этом устройстве";}
+   else if(!L.scoreSeen||!L.score){fe.textContent="";}
    else{const fs=L.score,fa=Number(fs.team1)||0,fb=Number(fs.team2)||0,w=L.setsWon||{},same=fa===s.pts[1]&&fb===s.pts[2]&&(L.setNo==null||L.setNo===s.cur);
      fe.className="feed"+(same?"":" bad");
      fe.textContent=`Сайт: ${fa}:${fb} · сет ${L.setNo||"?"} · сеты ${w.team1||0}:${w.team2||0}`+(same?" ✓":` ⚠ у вас ${s.pts[1]}:${s.pts[2]} (сет ${s.cur})`)}}
@@ -432,69 +434,120 @@ async function doSetter(t,num){
 }
 
 // ---- окно «Состав»: заявки, расстановка сета, кто подаёт первым ----
-const POS=[[4,3,2],[5,6,1]];
+const ROM=["I","II","III","IV","V","VI"];
+let MZ={1:"",2:""};
 function parseR(text){const pl=[],lib=[],seen=new Set();
   String(text||"").split(/\r?\n/).forEach(l=>{if(!l.trim())return;const[n,name,m]=l.split(",").map(x=>x.trim());if(!n||seen.has(n))return;seen.add(n);(/^L[12]?$/i.test(m||"")?lib:pl).push({num:n,name:name||""})});
   return{pl,lib}}
 const mrost=t=>parseR(document.getElementById("mr"+t).value);
-const mlbl=p=>p.num+(p.name?" "+surn(p.name):"");
-function mopts(sel,list,empty){const v=sel.value;sel.innerHTML=(empty?`<option value="">${empty}</option>`:"")+list.map(p=>`<option value="${E(p.num)}">${E(mlbl(p))}</option>`).join("");if([...sel.options].some(o=>o.value===v))sel.value=v}
-function mfill(){[1,2].forEach(t=>{const r=mrost(t);for(let k=1;k<=6;k++)mopts(document.getElementById(`mp${t}_${k}`),r.pl,"–");mz(t)})}
-const mline=t=>[1,2,3,4,5,6].map(k=>document.getElementById(`mp${t}_${k}`).value);
-function mz(t){const on=mline(t).filter(Boolean);mopts(document.getElementById("mz"+t),mrost(t).pl.filter(p=>on.includes(p.num)),"–")}
+const MP={1:["","","","","",""],2:["","","","","",""]};let MPK=null;   // MP[t][i] = номер игрока на позиции i+1
+const COURT=[[4,3,2],[5,6,1]];
+const mnums=t=>MP[t];
+function mchips(t){   // площадка: нажали позицию → выбрали игрока; ★ у игрока = связующий (необязательно)
+  const by={};mrost(t).pl.forEach(p=>by[p.num]=p);if(MZ[t]&&!MP[t].includes(MZ[t]))MZ[t]="";
+  const cell=pos=>{const i=pos-1,n=MP[t][i],p=by[n],sel=MPK&&MPK.t===t&&MPK.i===i;
+    return`<div class="mcell ${n?(p?"":"bad"):"empty"} ${sel?"sel":""} ${n&&MZ[t]===n?"z":""}" onclick="mpick(${t},${i})"><small>${ROM[i]}</small>${n?`<b>${E(n)}</b><span>${p?E(surn(p.name)):"?"}</span><i class="mst" onclick="event.stopPropagation();mtz(${t},'${E(n)}')">${MZ[t]===n?"★":"☆"}</i>`:"<b>+</b>"}</div>`};
+  let h=`<div class="mnet">▲ сетка</div><div class="mcourt">`+COURT.map(r=>`<div>${r.map(cell).join("")}</div>`).join("")+`</div>`;
+  if(MPK&&MPK.t===t){const used=new Set(MP[t].filter((x,k)=>x&&k!==MPK.i));
+    const fr=mrost(t).pl.filter(x=>!used.has(x.num)).sort((a,b)=>(+a.num||999)-(+b.num||999));
+    h+=`<div class="mpk"><div class="hint">Позиция ${ROM[MPK.i]} — выберите игрока:</div>`+
+      (fr.length?fr.map(x=>`<button class="bn" onclick="mput(${t},'${E(x.num)}')">#${E(x.num)} ${E(clean(x.name))}</button>`).join(""):'<div class="hint">В заявке нет свободных игроков — добавьте их в «📋 Заявки».</div>')+
+      (MP[t][MPK.i]?`<button class="bn" onclick="mput(${t},'')">✕ очистить позицию</button>`:"")+`<button onclick="MPK=null;mall()">Готово</button></div>`}
+  document.getElementById("mc"+t).innerHTML=h}
+function mpick(t,i){MPK=MPK&&MPK.t===t&&MPK.i===i?null:{t:t,i:i};mall()}
+function mput(t,n){MP[t][MPK.i]=n;const nx=[1,2,3,4,5,0].map(k=>(MPK.i+k)%6).find(k=>!MP[t][k]);   // дальше сам перейдёт на следующую пустую позицию
+  MPK=nx==null?null:{t:t,i:nx};mall()}
+function mtz(t,n){MZ[t]=MZ[t]===n?"":n;mchips(t)}
+function mall(){mchips(1);mchips(2)}
+function mfillT(t,s){const a=s?vals(s[team(t)]):[];MP[t]=[0,1,2,3,4,5].map(k=>a[k]!=null?String(a[k]):"");MZ[t]=s?String(s["z"+t]||""):"";document.getElementById("marr"+t).value=s&&s["arr"+t]==="B"?"B":"A";mchips(t)}
 function mload(){
   const n=document.getElementById("mset").value,s=(MAN.sets&&(MAN.sets[n]||MAN.sets[+n]))||null;
-  [1,2].forEach(t=>{const a=s?vals(s[team(t)]):[];for(let k=1;k<=6;k++)document.getElementById(`mp${t}_${k}`).value=a[k-1]||"";mz(t);document.getElementById("mz"+t).value=s?String(s["z"+t]||""):"";document.getElementById("marr"+t).value=s&&s["arr"+t]==="B"?"B":"A"});
-  document.getElementById("mfirst").value=s?s.first||"":"";
+  [1,2].forEach(t=>mfillT(t,s));document.getElementById("mfirst").value=s?s.first||"":"";
 }
 function mmsg(t,bad){const e=document.getElementById("mmsg");e.textContent=t;e.className="msg"+(bad?" err":"")}
 async function openSetup(){
   if(subMode){subMode=false;render()}
+  MPK=null;
   if(!L.uuid){alert("Матч не выбран (program/matchUuid пуст).");return}
   try{MAN=(await db.ref(`matches/${L.uuid}/manual`).once("value")).val()||{}}catch(e){MAN={}}
   const rt=Object.assign({},MAN.rosterText||{}),note=[];
   for(const t of[1,2]){const id=L.tid&&L.tid[t];if(rt[team(t)]||!id)continue;   // заявки ещё нет: берём из прошлого матча этой команды
     try{const a=(await db.ref("team_rosters/"+id).once("value")).val();if(a){rt[team(t)]=a;note.push(L.names[t])}}catch(e){}}
-  const ct=(c,i)=>`<div><div>поз. ${i}</div><select id="mp${c}_${i}" onchange="mz(${c})"></select></div>`;
-  const court=c=>POS.flat().map(i=>ct(c,i)).join("");
-  openOv(`<h3>⚙ Состав</h3><div class="hint">Заявка: <b>номер, Имя Фамилия</b> (составная фамилия: <b>номер, Имя | Фамилия</b>). Либеро: <b>номер, Имя, L1</b></div>
-  <label style="color:${TXT[1]}">${E(L.names[1]||"Heim")}</label><textarea id="mr1" oninput="mfill();mload2()">${E(rt.team1||"")}</textarea>
-  <label style="color:${TXT[2]}">${E(L.names[2]||"Gast")}</label><textarea id="mr2" oninput="mfill();mload2()">${E(rt.team2||"")}</textarea>
-  <div class="hint">${note.length?"Подставлено из прошлого матча: "+E(note.join(", "))+". Проверьте номера и сохраните.":""}</div>
-  <button class="go" onclick="saveR()">Сохранить заявки</button>
+  const arr=c=>`<select id="marr${c}"><option value="A">Außen → Mitte → Diag → Außen → Mitte</option><option value="B">Mitte → Außen → Diag → Mitte → Außen</option></select>`;
+  const lin=c=>`<label style="color:${TXT[c]}">${E(L.names[c]||"Team "+c)} — расстановка</label>
+    <div id="mc${c}"></div>`;
+  openOv(`<h3>⚙ Состав</h3>
   <div class="row"><div><label>Сет</label><select id="mset" onchange="mload()">${[1,2,3,4,5].map(i=>`<option value="${i}">${i}</option>`).join("")}</select></div>
   <div><label>Первым подаёт</label><select id="mfirst"><option value="">как в ленте</option><option value="team1">${E(L.names[1]||"Heim")}</option><option value="team2">${E(L.names[2]||"Gast")}</option></select></div></div>
-  <div class="hint">Позиции по ротации, подающий — поз. 1. Посреди сета вводите расстановку, которая на площадке сейчас.</div>
-  <label style="color:${TXT[1]}">${E(L.names[1]||"Heim")}</label><div class="court">${court(1)}</div>
-  <label style="color:${TXT[2]}">${E(L.names[2]||"Gast")}</label><div class="court">${court(2)}</div>
-  <div class="row"><div><label>Связующий 1</label><select id="mz1"></select></div><div><label>Связующий 2</label><select id="mz2"></select></div></div>
-  <div class="hint">Порядок после связующего по кругу (от этого зависят роли и кого заменяет либеро):</div>
-  <div class="row"><div><label>Команда 1</label><select id="marr1"><option value="A">Außen → Mitte → Diag → Außen → Mitte</option><option value="B">Mitte → Außen → Diag → Mitte → Außen</option></select></div>
-  <div><label>Команда 2</label><select id="marr2"><option value="A">Außen → Mitte → Diag → Außen → Mitte</option><option value="B">Mitte → Außen → Diag → Mitte → Außen</option></select></div></div>
-  <button onclick="mprev()">Как в прошлом сете</button><button class="go" onclick="saveS()">Сохранить расстановку</button>
-  <div class="msg" id="mmsg"></div><button onclick="closeOv()">Закрыть</button>`);
-  document.getElementById("mset").value=L.setNo||1;mfill();mload();
+  <div class="hint">Нажмите позицию (как в протоколе: I — подающий, справа сзади) и выберите игрока. ☆ у игрока — связующий; можно не указывать, потом кнопка Z у команды. Посреди сета вводите ту расстановку, что на площадке сейчас.</div>
+  ${lin(1)}${lin(2)}
+  <button onclick="mprev()">Как в прошлом сете</button>
+  <div class="hint" style="margin-top:8px">Порядок после связующего по кругу (нужен для ролей и либеро; менять, только если роли показаны неверно):</div>
+  <div class="row"><div><label>${E(L.names[1]||"Team 1")}</label>${arr(1)}</div><div><label>${E(L.names[2]||"Team 2")}</label>${arr(2)}</div></div>
+  <details ${(rt.team1||rt.team2)?"":"open"} style="margin-top:8px"><summary style="font-weight:700">📋 Заявки</summary>
+  <div class="hint">Заявка: <b>номер, Имя Фамилия</b> (составная фамилия: <b>номер, Имя | Фамилия</b>). Либеро: <b>номер, Имя, L1</b>. ${note.length?"Подставлено из прошлого матча: "+E(note.join(", "))+" — проверьте.":""}</div>
+  <label style="color:${TXT[1]}">${E(L.names[1]||"Heim")}</label><textarea id="mr1" oninput="mall()">${E(rt.team1||"")}</textarea>
+  <label style="color:${TXT[2]}">${E(L.names[2]||"Gast")}</label><textarea id="mr2" oninput="mall()">${E(rt.team2||"")}</textarea></details>
+  <div class="foot"><div class="msg" id="mmsg"></div><button class="go" onclick="saveS()">💾 Сохранить расстановку</button><button onclick="closeOv()">Закрыть</button></div>`);
+  document.getElementById("mset").value=Math.max(L.setNo||1,replay(events).cur);mload();
 }
-function mload2(){}
-async function saveR(){
-  const o={team1:document.getElementById("mr1").value,team2:document.getElementById("mr2").value};
-  try{await db.ref(`matches/${L.uuid}/manual/rosterText`).set(o);for(const t of[1,2]){const id=L.tid&&L.tid[t];if(id&&o[team(t)].trim())db.ref("team_rosters/"+id).set(o[team(t)])}   // запоминаем заявку команды на следующий матч
-  (MAN.rosterText=o);const a=mrost(1),b=mrost(2);mmsg(`✓ ${a.pl.length}+${a.lib.length}L / ${b.pl.length}+${b.lib.length}L`)}catch(e){mmsg("Не записалось: "+e.message,1)}
+async function saveS(){
+  const n=document.getElementById("mset").value,o={first:document.getElementById("mfirst").value,ts:Date.now()};
+  for(const t of[1,2]){const a=mnums(t),nm=L.names[t]||"Team "+t,by={};mrost(t).pl.forEach(p=>by[p.num]=p);
+    const e=a.map((x,k)=>x?0:ROM[k]).filter(Boolean);if(e.length)return mmsg(`${nm}: не заполнены позиции ${e.join(", ")}`,1);
+    if(new Set(a).size!==6)return mmsg(`${nm}: номер повторяется`,1);
+    const miss=a.filter(x=>!by[x]);if(miss.length)return mmsg(`${nm}: нет в заявке (или это либеро): ${miss.join(", ")}`,1);
+    o[team(t)]=a;o["z"+t]=MZ[t]||"";o["arr"+t]=document.getElementById("marr"+t).value}
+  mmsg("Сохраняю…");
+  try{
+    const r={team1:document.getElementById("mr1").value,team2:document.getElementById("mr2").value};   // заявку тоже сохраняем, если её правили
+    if(JSON.stringify(r)!==JSON.stringify(MAN.rosterText||{})){await db.ref(`matches/${L.uuid}/manual/rosterText`).set(r);MAN.rosterText=r;
+      for(const t of[1,2]){const id=L.tid&&L.tid[t];if(id&&r[team(t)].trim())db.ref("team_rosters/"+id).set(r[team(t)])}}
+    await db.ref(`matches/${L.uuid}/manual/sets/${n}`).set(o);(MAN.sets=MAN.sets||{})[n]=o;
+  }catch(e){return mmsg("Не записалось в базу: "+e.message,1)}
+  if(+n!==(L.setNo||1)){mmsg(`✓ Сохранено для сета ${n}. Применится, когда лента перейдёт на сет ${n}.`);return}
+  mmsg("✓ В базе. Жду подтверждения от слушателя…");
+  let k=0;const iv=setInterval(()=>{k++;
+    if(L.man&&L.man.setupTs===o.ts&&hasField()){clearInterval(iv);mmsg("✓ Принято, расстановка в эфире");document.getElementById("log").textContent=`✓ Сет ${n}: расстановка в эфире`;setTimeout(closeOv,1200)}
+    else if(k>30){clearInterval(iv);mmsg("⚠ В базе сохранено, но слушатель не ответил за 15 с. Проверьте: слушатель NWVV запущен, матч в его списке и выбран «В эфир».",1)}},500);
 }
 function mprev(){
   const n=+document.getElementById("mset").value,s=MAN.sets&&(MAN.sets[n-1]||MAN.sets[String(n-1)]);
   if(!s)return mmsg("Сет "+(n-1)+" не сохранён",1);
-  [1,2].forEach(t=>{const a=vals(s[team(t)]);for(let k=1;k<=6;k++)document.getElementById(`mp${t}_${k}`).value=a[k-1]||"";mz(t);document.getElementById("mz"+t).value=String(s["z"+t]||"");document.getElementById("marr"+t).value=s["arr"+t]==="B"?"B":"A"});
-  mmsg("Скопировано из сета "+(n-1)+" — проверьте и сохраните");
+  [1,2].forEach(t=>mfillT(t,s));mmsg("Скопировано из сета "+(n-1)+" — проверьте и сохраните");
 }
-async function saveS(){
-  const n=document.getElementById("mset").value,o={first:document.getElementById("mfirst").value,ts:Date.now()};
-  for(const t of[1,2]){const a=mline(t),nm=L.names[t]||"Team "+t;
-    if(a.some(x=>!x))return mmsg("Заполните все 6 позиций: "+nm,1);
-    if(new Set(a).size!==6)return mmsg("Игрок дважды: "+nm,1);
-    if(!document.getElementById("mz"+t).value)return mmsg("Выберите связующего: "+nm,1);
-    o[team(t)]=a;o["z"+t]=document.getElementById("mz"+t).value;o["arr"+t]=document.getElementById("marr"+t).value}
-  try{await db.ref(`matches/${L.uuid}/manual/sets/${n}`).set(o);(MAN.sets=MAN.sets||{})[n]=o;mmsg("✓ Сет "+n+" сохранён")}catch(e){mmsg("Не записалось: "+e.message,1)}
+async function saveR(){}   // оставлено для совместимости
+
+// ---- связующий и двойная замена ----
+const benchCand=t=>{const rf=rawField(t),on=new Set(rf.map(x=>x&&x.uuid)),r=L.roster&&L.roster[team(t)];
+  return vals(r&&r.players).filter(x=>!on.has(x.uuid)&&!isLib(x,t)).sort((a,b)=>(+a.num||999)-(+b.num||999))};
+const hasZ=t=>rawField(t).some(p=>p&&p.role==="Zuspieler");
+function openZ(t){
+  const rf=rawField(t);
+  openOv(`<h3>Связующий — ${E(L.names[t]||"Team "+t)}</h3><div class="hint">Нажмите игрока, который сейчас связующий. Роли остальных пересчитаются сами.</div>`+
+    rf.map((p,i)=>p?`<button class="bn ${p.role==="Zuspieler"?"z":""}" onclick="doSetter(${t},'${E(p.num)}')">${ROM[i]} · #${E(p.num)} ${E(clean(p.name))}${p.role==="Zuspieler"?" ★":""}</button>`:"").join("")+
+    `<button class="bn" style="background:#b3e5fc" onclick="openDouble(${t})">⇄ Двойная замена: связующий и диагональный</button><button onclick="closeOv()">Отмена</button>`);
+}
+function openDouble(t){
+  const rf=rawField(t),z=rf.find(p=>p&&p.role==="Zuspieler"),d=rf.find(p=>p&&p.role==="Diagonal");
+  if(!z||!d){openOv(`<h3>Двойная замена</h3><div class="hint">Нужны связующий и диагональный на поле. Сначала назначьте связующего (кнопка Z).</div><button onclick="closeOv()">Закрыть</button>`);return}
+  const c=benchCand(t),o=c.map(b=>`<option value="${E(b.num)}">#${E(b.num)} ${E(clean(b.name))}</option>`).join("");
+  openOv(`<h3>⇄ Двойная замена</h3><div class="hint">Уходят: связующий #${E(z.num)} ${E(clean(z.name))} и диагональный #${E(d.num)} ${E(clean(d.name))}.</div>
+    <label>Входит НОВЫЙ связующий (на место диагонального)</label><select id="dbS">${o}</select>
+    <label>Входит НОВЫЙ диагональный (на место связующего)</label><select id="dbD">${o}</select>
+    <button class="go" onclick="doDouble(${t},'${E(z.num)}','${E(d.num)}')">Выполнить</button><button onclick="closeOv()">Отмена</button>`);
+  const sd=document.getElementById("dbD");if(sd&&sd.options.length>1)sd.selectedIndex=1;
+}
+async function doDouble(t,zn,dn){
+  const ns=document.getElementById("dbS").value,nd=document.getElementById("dbD").value;
+  if(!ns||!nd||ns===nd){alert("Выберите двух разных игроков");return}
+  const ts=Date.now(),set=L.setNo||1,tm=team(t);
+  try{
+    await mpush("subs",{team:tm,set:set,in:nd,out:zn,ts:ts});          // старого связующего меняет новый диагональный
+    await mpush("subs",{team:tm,set:set,in:ns,out:dn,ts:ts+1});        // диагонального меняет новый связующий
+    await mpush("subs",{type:"setter",team:tm,set:set,num:ns,ts:ts+2}); // роли пересчитываются от нового связующего
+    closeOv();document.getElementById("log").textContent=`✓ Двойная замена: связующий #${ns}, диагональный #${nd}`;
+  }catch(e){alert("Не записалось: "+e.message)}
 }
 render();
 </script></body></html>
