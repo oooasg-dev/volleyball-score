@@ -536,28 +536,7 @@ function openZ(t){
   const rf=rawField(t);
   openOv(`<h3>Связующий — ${E(L.names[t]||"Team "+t)}</h3><div class="hint">Нажмите игрока, который сейчас связующий. Роли остальных пересчитаются сами.</div>`+
     rf.map((p,i)=>p?`<button class="bn ${p.role==="Zuspieler"?"z":""}" onclick="doSetter(${t},'${E(p.num)}')">${ROM[i]} · #${E(p.num)} ${E(clean(p.name))}${p.role==="Zuspieler"?" ★":""}</button>`:"").join("")+
-    `<button class="bn" style="background:#b3e5fc" onclick="openDouble(${t})">⇄ Двойная замена: связующий и диагональный</button><button onclick="closeOv()">Отмена</button>`);
-}
-function openDouble(t){
-  const rf=rawField(t),z=rf.find(p=>p&&p.role==="Zuspieler"),d=rf.find(p=>p&&p.role==="Diagonal");
-  if(!z||!d){openOv(`<h3>Двойная замена</h3><div class="hint">Нужны связующий и диагональный на поле. Сначала назначьте связующего (кнопка Z).</div><button onclick="closeOv()">Закрыть</button>`);return}
-  const c=benchCand(t),o=c.map(b=>`<option value="${E(b.num)}">#${E(b.num)} ${E(clean(b.name))}</option>`).join("");
-  openOv(`<h3>⇄ Двойная замена</h3><div class="hint">Уходят: связующий #${E(z.num)} ${E(clean(z.name))} и диагональный #${E(d.num)} ${E(clean(d.name))}.</div>
-    <label>Входит НОВЫЙ связующий (на место диагонального)</label><select id="dbS">${o}</select>
-    <label>Входит НОВЫЙ диагональный (на место связующего)</label><select id="dbD">${o}</select>
-    <button class="go" onclick="doDouble(${t},'${E(z.num)}','${E(d.num)}')">Выполнить</button><button onclick="closeOv()">Отмена</button>`);
-  const sd=document.getElementById("dbD");if(sd&&sd.options.length>1)sd.selectedIndex=1;
-}
-async function doDouble(t,zn,dn){
-  const ns=document.getElementById("dbS").value,nd=document.getElementById("dbD").value;
-  if(!ns||!nd||ns===nd){alert("Выберите двух разных игроков");return}
-  const ts=Date.now(),set=L.setNo||1,tm=team(t);
-  try{
-    await mpush("subs",{team:tm,set:set,in:nd,out:zn,ts:ts});          // старого связующего меняет новый диагональный
-    await mpush("subs",{team:tm,set:set,in:ns,out:dn,ts:ts+1});        // диагонального меняет новый связующий
-    await mpush("subs",{type:"setter",team:tm,set:set,num:ns,ts:ts+2}); // роли пересчитываются от нового связующего
-    closeOv();document.getElementById("log").textContent=`✓ Двойная замена: связующий #${ns}, диагональный #${nd}`;
-  }catch(e){alert("Не записалось: "+e.message)}
+    `<button onclick="closeOv()">Отмена</button>`);
 }
 render();
 </script></body></html>
