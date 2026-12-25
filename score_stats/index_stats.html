@@ -60,6 +60,7 @@ body{font-family:-apple-system,"Segoe UI",sans-serif;background:#f0f0f0;margin:0
 .mb .mcell small{position:absolute;left:6px;top:2px;color:#607d8b;font-weight:700;font-size:11px}.mb .mcell b{font-size:22px}.mb .mcell span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .mb .mcell.empty{background:#eceff1;border-style:dashed;color:#90a4ae}.mb .mcell.sel{border-color:#2e7d32;box-shadow:0 0 0 3px #a5d6a7}.mb .mcell.z{background:#fff3c4}.mb .mcell.bad{background:#ef9a9a}
 .mb .mcell .mst{position:absolute;right:2px;top:-2px;font-style:normal;font-size:22px;line-height:1;padding:4px;color:#f57f17}.mb .mpk{background:#f1f8e9;border-radius:10px;padding:6px;margin:6px 0}
+.mb .bn{display:block;width:100%;text-align:left;background:#cfd8dc;color:#111;margin:5px 0;padding:13px 12px;font-size:17px}.mb .bn.z{background:#ffe082}.mb .row>.bn{text-align:center;margin:5px 0}
 .mb .foot{position:sticky;bottom:0;background:#fff;border-top:1px solid #ddd;padding-top:6px;margin-top:8px}
 .log{font-size:14px;font-weight:600;color:#37474f;text-align:center;min-height:18px;padding-bottom:2px}
 
@@ -394,7 +395,7 @@ function uiState(){
   c.className=(L.uuid&&!hasField())||carried?"need":"";
   c.textContent=carried?`⚙ Сет ${L.man.set}: состав из прошлого — проверьте!`:"⚙ Состав";
 }
-function closeOv(){document.getElementById("ov").style.display="none"}
+function closeOv(){document.getElementById("ov").style.display="none";if(SETUP){SETUP=false;saveRosters(true).catch(()=>{})}}
 function openOv(h){document.getElementById("ovb").innerHTML=h;document.getElementById("ov").style.display="block"}
 function mpush(path,v){if(!L.uuid)return Promise.reject(new Error("нет матча"));return db.ref(`matches/${L.uuid}/manual/${path}`).push(v)}
 function toggleSub(){
@@ -439,6 +440,7 @@ let MZ={1:"",2:""};
 function parseR(text){const pl=[],lib=[],seen=new Set();
   String(text||"").split(/\r?\n/).forEach(l=>{if(!l.trim())return;const[n,name,m]=l.split(",").map(x=>x.trim());if(!n||seen.has(n))return;seen.add(n);(/^L[12]?$/i.test(m||"")?lib:pl).push({num:n,name:name||""})});
   return{pl,lib}}
+let SETUP=false;
 const mrost=t=>parseR(document.getElementById("mr"+t).value);
 const MP={1:["","","","","",""],2:["","","","","",""]};let MPK=null;   // MP[t][i] = номер игрока на позиции i+1
 const COURT=[[4,3,2],[5,6,1]];
@@ -454,7 +456,7 @@ function mchips(t){   // площадка: нажали позицию → вы�
       (fr.length?fr.map(x=>`<button class="bn" onclick="mput(${t},'${E(x.num)}')">#${E(x.num)} ${E(clean(x.name))}</button>`).join(""):'<div class="hint">В заявке нет свободных игроков — добавьте их в «📋 Заявки».</div>')+
       (MP[t][MPK.i]?`<button class="bn" onclick="mput(${t},'')">✕ очистить позицию</button>`:"")+`<button onclick="MPK=null;mall()">Готово</button></div>`}
   document.getElementById("mc"+t).innerHTML=h}
-function mpick(t,i){MPK=MPK&&MPK.t===t&&MPK.i===i?null:{t:t,i:i};mall()}
+function mpick(t,i){MPK={t:t,i:i};mall()}
 function mput(t,n){MP[t][MPK.i]=n;const nx=[1,2,3,4,5,0].map(k=>(MPK.i+k)%6).find(k=>!MP[t][k]);   // дальше сам перейдёт на следующую пустую позицию
   MPK=nx==null?null:{t:t,i:nx};mall()}
 function mtz(t,n){MZ[t]=MZ[t]===n?"":n;mchips(t)}
@@ -467,7 +469,7 @@ function mload(){
 function mmsg(t,bad){const e=document.getElementById("mmsg");e.textContent=t;e.className="msg"+(bad?" err":"")}
 async function openSetup(){
   if(subMode){subMode=false;render()}
-  MPK=null;
+  MPK=null;SETUP=true;
   if(!L.uuid){alert("Матч не выбран (program/matchUuid пуст).");return}
   try{MAN=(await db.ref(`matches/${L.uuid}/manual`).once("value")).val()||{}}catch(e){MAN={}}
   const rt=Object.assign({},MAN.rosterText||{}),note=[];
@@ -486,12 +488,22 @@ async function openSetup(){
   <div class="row"><div><label>${E(L.names[1]||"Team 1")}</label>${arr(1)}</div><div><label>${E(L.names[2]||"Team 2")}</label>${arr(2)}</div></div>
   <details ${(rt.team1||rt.team2)?"":"open"} style="margin-top:8px"><summary style="font-weight:700">📋 Заявки</summary>
   <div class="hint">Заявка: <b>номер, Имя Фамилия</b> (составная фамилия: <b>номер, Имя | Фамилия</b>). Либеро: <b>номер, Имя, L1</b>. ${note.length?"Подставлено из прошлого матча: "+E(note.join(", "))+" — проверьте.":""}</div>
-  <label style="color:${TXT[1]}">${E(L.names[1]||"Heim")}</label><textarea id="mr1" oninput="mall()">${E(rt.team1||"")}</textarea>
-  <label style="color:${TXT[2]}">${E(L.names[2]||"Gast")}</label><textarea id="mr2" oninput="mall()">${E(rt.team2||"")}</textarea></details>
-  <div class="foot"><div class="msg" id="mmsg"></div><button class="go" onclick="saveS()">💾 Сохранить расстановку</button><button onclick="closeOv()">Закрыть</button></div>`);
+  <label style="color:${TXT[1]}">${E(L.names[1]||"Heim")}</label><textarea id="mr1" oninput="mall()" onchange="saveRosters(true)">${E(rt.team1||"")}</textarea>
+  <label style="color:${TXT[2]}">${E(L.names[2]||"Gast")}</label><textarea id="mr2" oninput="mall()" onchange="saveRosters(true)">${E(rt.team2||"")}</textarea></details>
+  <div class="foot"><div class="msg" id="mmsg"></div><button class="go" onclick="saveS()">💾 Сохранить</button><button onclick="closeOv()">Закрыть</button><div class="hint">Заявки сохраняются сами. Расстановку можно ввести позже — окно можно просто закрыть.</div></div>`);
   document.getElementById("mset").value=Math.max(L.setNo||1,replay(events).cur);mload();
 }
+async function saveRosters(quiet){
+  const e1=document.getElementById("mr1"),e2=document.getElementById("mr2");if(!e1||!L.uuid)return false;
+  const r={team1:e1.value,team2:e2.value};
+  if(JSON.stringify(r)===JSON.stringify(MAN.rosterText||{team1:"",team2:""}))return true;
+  await db.ref(`matches/${L.uuid}/manual/rosterText`).set(r);MAN.rosterText=r;
+  for(const t of[1,2]){const id=L.tid&&L.tid[t];if(id&&r[team(t)].trim())db.ref("team_rosters/"+id).set(r[team(t)])}
+  if(!quiet)mmsg("✓ Заявки сохранены");
+  return true}
 async function saveS(){
+  if(![1,2].some(t=>MP[t].some(Boolean))){   // расстановки ещё нет — сохраняем только заявки
+    try{await saveRosters(true);mmsg("✓ Заявки сохранены. Расстановку введёте позже.")}catch(e){mmsg("Не записалось в базу: "+e.message,1)}return}
   const n=document.getElementById("mset").value,o={first:document.getElementById("mfirst").value,ts:Date.now()};
   for(const t of[1,2]){const a=mnums(t),nm=L.names[t]||"Team "+t,by={};mrost(t).pl.forEach(p=>by[p.num]=p);
     const e=a.map((x,k)=>x?0:ROM[k]).filter(Boolean);if(e.length)return mmsg(`${nm}: не заполнены позиции ${e.join(", ")}`,1);
@@ -500,9 +512,7 @@ async function saveS(){
     o[team(t)]=a;o["z"+t]=MZ[t]||"";o["arr"+t]=document.getElementById("marr"+t).value}
   mmsg("Сохраняю…");
   try{
-    const r={team1:document.getElementById("mr1").value,team2:document.getElementById("mr2").value};   // заявку тоже сохраняем, если её правили
-    if(JSON.stringify(r)!==JSON.stringify(MAN.rosterText||{})){await db.ref(`matches/${L.uuid}/manual/rosterText`).set(r);MAN.rosterText=r;
-      for(const t of[1,2]){const id=L.tid&&L.tid[t];if(id&&r[team(t)].trim())db.ref("team_rosters/"+id).set(r[team(t)])}}
+    await saveRosters(true);   // заявку тоже сохраняем, если её правили
     await db.ref(`matches/${L.uuid}/manual/sets/${n}`).set(o);(MAN.sets=MAN.sets||{})[n]=o;
   }catch(e){return mmsg("Не записалось в базу: "+e.message,1)}
   if(+n!==(L.setNo||1)){mmsg(`✓ Сохранено для сета ${n}. Применится, когда лента перейдёт на сет ${n}.`);return}
